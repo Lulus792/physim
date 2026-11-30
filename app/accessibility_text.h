@@ -63,9 +63,12 @@ static inline bool ps_a11y_text_boundary(const ps_a11y_text_index *index,size_t 
         if(ps_a11y_text_space(current))return false;
         size_t before=at;while(before && ps_a11y_text_space(index->characters[before-1]))before--;
         if(!before)return true;
-        uint32_t c=index->characters[before-1];return c=='.' || c=='!' || c=='?' || previous=='\n';
+        /* A dot inside a decimal, filename or member path is not a sentence
+         * terminator. Keep technical tokens intact; real stops are followed
+         * by whitespace (or the already handled end of the document). */
+        uint32_t c=index->characters[before-1];return (c=='.' && before<at) || c=='!' || c=='?' || previous=='\n';
     }
-    return type==4 && (previous=='.' || previous=='!' || previous=='?' || previous=='\n');
+    return type==4 && ((previous=='.' && ps_a11y_text_space(current)) || previous=='!' || previous=='?' || previous=='\n');
 }
 static inline bool ps_a11y_text_span(const ps_a11y_text_index *index,int offset,unsigned type,int direction,int *start,int *end) {
     if(offset<0 || (size_t)offset>index->count || type>6 || direction<-1 || direction>1)return false;

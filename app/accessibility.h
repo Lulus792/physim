@@ -71,6 +71,7 @@ typedef struct {
  ps_a11y_document *document,*document_draft;
  uint64_t document_scroll_version;size_t document_scroll_byte;
  uint64_t pending_document_focus;
+ bool document_focus_consumed; /* Pending request delivered, awaiting publication. */
  bool document_scroll_top;
 } ps_a11y_model;
 static inline bool ps_a11y_actionable(ps_a11y_role role) {
@@ -95,7 +96,10 @@ bool ps_a11y_document_box(ps_a11y_model *model,size_t begin,size_t end,const flo
 void ps_a11y_document_abort(ps_a11y_model *model);
 /* Native focus requests bind to the published content version. The UI consumes
  * them only while rebuilding that same document; removed/replaced/suspended
- * documents cannot receive a delayed focus request. */
+ * documents cannot receive a delayed focus request. Delivery is acknowledged
+ * only when the complete focused draft is published; native waiters must not
+ * observe a gap between consumed and published. Repeated updates do not deliver
+ * the same request twice. */
 bool ps_a11y_document_focus(ps_a11y_model *model,uint64_t version);
 bool ps_a11y_document_focus_update(ps_a11y_model *model,uint64_t version,bool focused);
 bool ps_a11y_document_focused(const ps_a11y_model *model);

@@ -9,6 +9,8 @@ on:
       - 'tests/test_editor_*.c'
       - 'tests/test_font_*.c'
       - 'tests/check_display_workflow.py'
+      - 'tests/orca_reading_proof.py'
+      - 'tests/test_orca_reading_proof.py'
       - 'tools/build.py'
       - 'tools/native_tests.py'
       - '.github/workflows/linux-ui-sanitizers.yml'
@@ -20,6 +22,8 @@ on:
       - 'tests/test_editor_*.c'
       - 'tests/test_font_*.c'
       - 'tests/check_display_workflow.py'
+      - 'tests/orca_reading_proof.py'
+      - 'tests/test_orca_reading_proof.py'
       - 'tools/build.py'
       - 'tools/native_tests.py'
       - '.github/workflows/linux-ui-sanitizers.yml'
@@ -43,6 +47,8 @@ jobs:
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     steps:
       - uses: actions/checkout@v4
+      - name: Orca completion proof counterchecks
+        run: python3 tests/test_orca_reading_proof.py
       - name: Platform dependencies
         run: sudo apt-get update && sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev libdbus-1-dev python3-dbus python3-pyatspi at-spi2-core dbus-x11 xvfb openbox x11-utils
       - name: SDL3 pinned source

@@ -45,6 +45,29 @@ try:
     table=node.queryTable();assert (table.nRows,table.nColumns)==(3,3)
     assert node.childCount==9 and node.parent==document
     assert [table.getColumnHeader(i).name for i in range(3)]==['θ🌍','B','C']
+    # Orca's structural table/link navigation queries Collection on the document,
+    # rather than walking the otherwise complete Table/TableCell tree itself.
+    assert 'Collection' in document.get_interfaces(),document.get_interfaces()
+    collection=document.queryCollection()
+    def matches(roles=(),states=(),interfaces=(),attrs=(),mode=1,invert=False,count=0,reverse=False,traverse=True):
+        state_set=pyatspi.StateSet()
+        for state in states:state_set.add(state)
+        rule=collection.createMatchRule(state_set,mode,list(attrs),mode,list(roles),mode,list(interfaces),mode,invert)
+        return list(collection.getMatches(rule,4 if reverse else 1,count,traverse))
+    assert matches(roles=[pyatspi.ROLE_TABLE])==[node]
+    headers=[table.getColumnHeader(i) for i in range(3)]
+    assert matches(roles=[pyatspi.ROLE_TABLE_COLUMN_HEADER])==headers
+    assert matches(roles=[pyatspi.ROLE_TABLE_COLUMN_HEADER],reverse=True,count=2)==headers[::-1][:2]
+    assert matches(roles=[pyatspi.ROLE_TABLE_COLUMN_HEADER],traverse=False)==[]
+    assert matches(interfaces=['Table'])==[node]
+    assert matches(interfaces=['Text'])==[]
+    assert len(matches(roles=[pyatspi.ROLE_TABLE,pyatspi.ROLE_TABLE_CELL],mode=2))==7
+    assert matches(roles=[pyatspi.ROLE_TABLE,pyatspi.ROLE_TABLE_CELL],mode=1)==[]
+    assert len(matches(roles=[pyatspi.ROLE_TABLE],mode=3))==9
+    assert len(matches(roles=[pyatspi.ROLE_TABLE],invert=True))==9
+    assert len(matches(states=[pyatspi.STATE_ENABLED]))==10
+    assert matches(attrs=['missing:value'])==[]
+    assert len(matches(attrs=['missing:value'],mode=3))==10
     long_cell=table.getAccessibleAt(1,0);assert long_cell.name=='x'*1536
     empty=[table.getAccessibleAt(2,i) for i in (1,2)]
     assert empty[0]!=empty[1] and [n.name for n in empty]==['','']

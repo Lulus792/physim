@@ -22,6 +22,10 @@ Der [Nachlauf vom 28. Oktober](storage-maintenance-2026-10-28.md) entfernt
 (589.485.744 Bytes). Programme, PDB-Symbole, Messläufe und eingefrorene Nachweise
 bleiben erhalten; die aktuelle Projektprüfung ist kompakt dokumentiert.
 
+Die [Bestandsprüfung vom 22. November](verification/storage-cleanup-2026-11-22.md)
+erfasst zusätzlich ältere Testprojekte und doppelte Rohbilder. Sie verlinkt die
+Wiederherstellung und die Freigabeentscheidung für die verbliebenen Bestände.
+
 Entwicklungsbefehle erhalten die Umgebung nur für ihren eigenen Prozessbaum:
 
 ```powershell

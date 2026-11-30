@@ -7,22 +7,21 @@ p = argparse.ArgumentParser()
 p.add_argument("--fixture", required=True)
 p.add_argument("--work", required=True, type=Path)
 p.add_argument("--inner", action="store_true")
+p.add_argument("--late-document-blur",action="store_true",help="Replay a late loss before reading-focus publication; actual OS focus remains required")
 a = p.parse_args()
 a.work.mkdir(parents=True, exist_ok=True)
 if not a.inner:
-    command = [
-        "dbus-run-session",
-        "--",
-        "/usr/bin/python3",
-        str(Path(__file__).resolve()),
-        "--fixture",
-        str(Path(a.fixture).resolve()),
-        "--work",
-        str(a.work.resolve()),
-        "--inner",
-    ]
     environment = dict(os.environ, GSETTINGS_BACKEND="memory")
-    raise SystemExit(subprocess.call(command, env=environment))
+    # Keep the original real-window scenario, then add the deterministic loss
+    # replay in a fresh process/private bus. The existing default CI case runs both.
+    for late in ([True] if a.late_document_blur else [False,True]):
+        work=a.work if not late or a.late_document_blur else a.work/'late-document-blur'
+        command=['dbus-run-session','--','/usr/bin/python3',str(Path(__file__).resolve()),
+                 '--fixture',str(Path(a.fixture).resolve()),'--work',str(work.resolve()),'--inner']
+        if late:command+=['--late-document-blur']
+        result=subprocess.call(command,env=environment)
+        if result:raise SystemExit(result)
+    raise SystemExit(0)
 import dbus
 
 bus = dbus.SessionBus()
@@ -42,7 +41,7 @@ env["PHYSIM_A11Y_TRACE"] = "1"
 stdout = (a.work / "fixture.stdout").open("wb")
 stderr = (a.work / "fixture.stderr").open("wb")
 process = subprocess.Popen(
-    [a.fixture], stdin=subprocess.PIPE, stdout=stdout, stderr=stderr, env=env
+    [a.fixture]+(['--late-document-blur'] if a.late_document_blur else []), stdin=subprocess.PIPE, stdout=stdout, stderr=stderr, env=env
 )
 events = []
 checks = []
@@ -199,6 +198,19 @@ try:
     assert reader.getState().contains(pyatspi.STATE_FOCUSABLE)
     assert reader.queryComponent().grabFocus()
     wait(lambda: reader.getState().contains(pyatspi.STATE_FOCUSED), 'native reading document focus')
+    if a.late_document_blur:
+        assert 'TEST LATE HOST BLUR: replayed=1 reading-update=1' in (a.work/'fixture.stderr').read_text()
+        checks.append('replayed late host loss retains reading target; actual native host focus confirmed')
+        # Move the real host focus away and back after completion, without a
+        # second document request. An inactive reader must never report focus.
+        wait(lambda:active(wa) and not active(wb),'reader activated actual native frame')
+        process.stdin.write(b'B');process.stdin.flush()
+        wait(lambda:active(wb) and not active(wa),'actual peer host activation')
+        wait(lambda:not reader.getState().contains(pyatspi.STATE_FOCUSED),'inactive reader has no native focus')
+        process.stdin.write(b'A');process.stdin.flush()
+        wait(lambda:active(wa) and not active(wb),'actual reader host reactivation')
+        wait(lambda:reader.getState().contains(pyatspi.STATE_FOCUSED),'reading target restored without another focus request')
+        checks.append('real native host roundtrip preserves logical reading target, hides inactive focus and restores it without another request')
     assert not button.getState().contains(pyatspi.STATE_FOCUSED)
     assert button.queryComponent().grabFocus()
     wait(lambda: not reader.getState().contains(pyatspi.STATE_FOCUSED), 'document yields focus to control')
@@ -627,6 +639,7 @@ finally:
                 "discovery": discovery,
                 "fixture_pid": process.pid,
                 "exit_code": process.returncode,
+                "late_document_blur_replay": a.late_document_blur,
             },
             ensure_ascii=False,
             indent=2,

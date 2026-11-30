@@ -7,6 +7,12 @@ Maßgeblich bleiben [AGENTS.md](../AGENTS.md) und der
 
 ## Aktueller geprüfter Schritt
 
+Aktive Folgekorrektur: [Lesefokus-/Veröffentlichungslücke](../build/validation/atspi-reader-focus-2026-11-05/STATE.md).
+Spätes Hostblur und vorzeitiges Löschen des übernommenen Fokusauftrags getrennt
+belegt. Atomare Modellprüfung besteht; Windows5/5 Daten+5/5 UI bestanden.
+Linux Session13926 läuft noch; danach ergänzende Regressionen laut STATE.md.
+312eigene Eingaben vor Build geprüft. Noch kein Commit/keine endgültige Abnahme.
+
 [Parameterhilfe für geschriebene Funktionswerte](verification/signature-function-values-2026-11-05.md):
 echte Typ-Produktion liefert unbenannte Parameter-/Rückgabespannen. Windows Release
 und Alpine/X11 ASan/UBSan jeweils10/10 Daten+2/2 UI.50 Modellfälle,9 neue

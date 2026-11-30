@@ -656,11 +656,12 @@ bool nk_sdl_accessibility_event(struct nk_context *ctx,const SDL_Event *event) {
  if(event->type==SDL_EVENT_WINDOW_FOCUS_LOST || event->type==SDL_EVENT_MOUSE_BUTTON_DOWN) {
   if(SDL_getenv("PHYSIM_TEST_TRACE"))fprintf(stderr,"APP TEST TRACE: accessibility blur event=%u focused=%llu pending=%llu window=%u keyboard=%u ticks=%llu\n",event->type,(unsigned long long)m->focused_id,(unsigned long long)m->pending_focus,SDL_GetWindowID(sdl->win),SDL_GetKeyboardFocus()?SDL_GetWindowID(SDL_GetKeyboardFocus()):0,(unsigned long long)SDL_GetTicksNS());
   /* Losing host focus hides the focus indication, but keeps this window's
-   * logical control target. Publication already rejects removed/disabled
-   * targets. A pointer press, by contrast, explicitly changes that target. */
+   * logical control/custom reading target. A late host-loss event can arrive
+   * after a native reading request was consumed, before OS activation finishes.
+   * Publication still requires actual keyboard focus; pointer input explicitly
+   * changes the target and releases the custom route. */
   if(event->type==SDL_EVENT_WINDOW_FOCUS_LOST)m->keyboard_focus=false;
-  else ps_a11y_blur(m,0);
-  sdl->accessibility_custom_keyboard=false;
+  else {ps_a11y_blur(m,0);sdl->accessibility_custom_keyboard=false;}
  }
  else if(sdl->accessibility_custom_keyboard && (event->type==SDL_EVENT_KEY_DOWN ||
           event->type==SDL_EVENT_KEY_UP || event->type==SDL_EVENT_TEXT_INPUT)) { /* Custom route owns these keys. */ }

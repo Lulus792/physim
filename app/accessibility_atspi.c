@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #define AX_ROOT "/org/a11y/atspi/accessible/root"
 #define AX_CACHE "/org/a11y/atspi/cache"
 #define AX_NULL "/org/a11y/atspi/null"
@@ -269,31 +270,34 @@ static size_t child_count(ax_server *s, ps_a11y_native *w, const ps_a11y_node *n
     SDL_UnlockMutex(w->mutex);
     return count;
 }
-static void states(ax_reply *r, DBusMessageIter *iter, ps_a11y_native *w,
-                   const ps_a11y_node *node) {
+static void state_bits(const ps_a11y_node *node,bool visible,bool active,bool available,unsigned out[2]) {
     /* AtspiStateType: active=1 (window frames only), checked=4, enabled=8, sensitive=24, showing=25,
      * visible=30, checkable=41.
      * Focus is published only after the UI frame owns keyboard input. */
     unsigned first = 0;
-    bool available=!w || w->visible;
-    if(w){SDL_LockMutex(w->mutex);available=available && !w->model->suspended;SDL_UnlockMutex(w->mutex);}
     if(available && (!node->id || node->enabled))
         first |= (1u << 8) | (1u << 24);
-    if(available && w && !node->id && w->active)first |= 1u << 1;
+    if(available && !node->id && active)first |= 1u << 1;
     if(node->focusable)first |= 1u << 11;
     if(available && node->focused)first |= 1u << 12;
     if(node->role==PS_A11Y_EDIT){first|=1u<<(node->text_multiline?17:26);if(available && node->enabled && !node->text_read_only)first|=1u<<7;}
     if(ps_a11y_range_role(node->role) && node->enabled)first |= 1u << 7;
     if(node->role==PS_A11Y_SEPARATOR)first|=1u<<(node->bounds[2]<node->bounds[3]?29:14);
-    if (!w || w->visible)
+    if (visible)
         first |= (node->offscreen?0:(1u << 25)) | (1u << 30);
     if((node->role==PS_A11Y_CHECKBOX || node->role==PS_A11Y_RADIO) && node->checked)first |= 1u << 4;
-    DBusMessageIter a;
-    open_container(r, iter, DBUS_TYPE_ARRAY, "u", &a);
-    unsigned_number(r, &a, first);
     unsigned second=(node->role==PS_A11Y_CHECKBOX || node->role==PS_A11Y_RADIO)?1u<<(41-32):0;
     if(node->role==PS_A11Y_EDIT)second|=1u<<(38-32);
-    unsigned_number(r,&a,second);
+    out[0]=first;out[1]=second;
+}
+static void states(ax_reply *r, DBusMessageIter *iter, ps_a11y_native *w,
+                   const ps_a11y_node *node) {
+    bool available=!w || w->visible;
+    if(w){SDL_LockMutex(w->mutex);available=available && !w->model->suspended;SDL_UnlockMutex(w->mutex);}
+    unsigned bits[2];state_bits(node,!w || w->visible,w && w->active,available,bits);
+    DBusMessageIter a;
+    open_container(r, iter, DBUS_TYPE_ARRAY, "u", &a);
+    unsigned_number(r,&a,bits[0]);unsigned_number(r,&a,bits[1]);
     close_container(r, iter, &a);
 }
 static void interfaces(ax_reply *r, DBusMessageIter *iter, ps_a11y_native *w,
@@ -311,6 +315,7 @@ static void interfaces(ax_reply *r, DBusMessageIter *iter, ps_a11y_native *w,
     if(node->role==AX_DOCUMENT_ROLE || node->role==PS_A11Y_EDIT)text(r,&a,AX_PREFIX "Text");
     if(node->role==PS_A11Y_EDIT)text(r,&a,AX_PREFIX "EditableText");
     if(node->role==AX_DOCUMENT_ROLE)text(r,&a,AX_PREFIX "Hypertext");
+    if(node->role==AX_DOCUMENT_ROLE)text(r,&a,AX_PREFIX "Collection");
     if(node->role==PS_A11Y_LINK)text(r,&a,AX_PREFIX "Hyperlink");
     if(node->role==AX_TABLE_ROLE)text(r,&a,AX_PREFIX "Table");
     if(node->role==AX_CELL_ROLE || node->role==AX_HEADER_ROLE)text(r,&a,AX_PREFIX "TableCell");
@@ -554,6 +559,7 @@ static bool interface_supported(ps_a11y_native *w, const ps_a11y_node *node, con
     if(!strcmp(iface,AX_PREFIX "Text"))return node->role==AX_DOCUMENT_ROLE || node->role==PS_A11Y_EDIT;
     if(!strcmp(iface,AX_PREFIX "EditableText"))return node->role==PS_A11Y_EDIT;
     if(!strcmp(iface,AX_PREFIX "Hypertext"))return node->role==AX_DOCUMENT_ROLE;
+    if(!strcmp(iface,AX_PREFIX "Collection"))return node->role==AX_DOCUMENT_ROLE;
     if(!strcmp(iface,AX_PREFIX "Hyperlink"))return node->role==PS_A11Y_LINK;
     if(!strcmp(iface,AX_PREFIX "Table"))return node->role==AX_TABLE_ROLE;
     if(!strcmp(iface,AX_PREFIX "TableCell"))return node->role==AX_CELL_ROLE || node->role==AX_HEADER_ROLE;
@@ -723,6 +729,7 @@ static const char *properties_xml =
 #include "accessibility_atspi_links.inc"
 #include "accessibility_atspi_tables_xml.inc"
 #include "accessibility_atspi_table_events.inc"
+#include "accessibility_atspi_collection.inc"
 static DBusHandlerResult message_handler(DBusConnection *connection, DBusMessage *message,
                                          void *data) {
     if (dbus_message_get_type(message) != DBUS_MESSAGE_TYPE_METHOD_CALL)
@@ -754,7 +761,7 @@ static DBusHandlerResult message_handler(DBusConnection *connection, DBusMessage
         dbus_message_has_signature(message, "")) {
         char xml[32768];
         int length = snprintf(
-            xml, sizeof xml, "<node>%s%s%s%s%s%s%s%s%s%s%s%s</node>",
+            xml, sizeof xml, "<node>%s%s%s%s%s%s%s%s%s%s%s%s%s</node>",
             cache ? "<interface name='org.a11y.atspi.Cache'><property name='version' type='u' "
                     "access='read'/><method name='GetItems'><arg type='a((so)(so)(so)iiassusau)' "
                     "direction='out'/></method></interface>"
@@ -769,7 +776,8 @@ static DBusHandlerResult message_handler(DBusConnection *connection, DBusMessage
             !cache && node.role==AX_DOCUMENT_ROLE?hypertext_xml:"",
             !cache && (node.role==AX_HYPERLINK_ROLE || node.role==PS_A11Y_LINK)?hyperlink_xml:"",
             !cache && node.role==AX_TABLE_ROLE?table_xml:"",
-            !cache && (node.role==AX_CELL_ROLE || node.role==AX_HEADER_ROLE)?tablecell_xml:"",properties_xml,
+            !cache && (node.role==AX_CELL_ROLE || node.role==AX_HEADER_ROLE)?tablecell_xml:"",
+            !cache && node.role==AX_DOCUMENT_ROLE?collection_xml:"",properties_xml,
             "<interface name='org.freedesktop.DBus.Introspectable'><method name='Introspect'><arg "
             "type='s' direction='out'/></method></interface>");
         if (length < 0 || (size_t)length >= sizeof xml)
@@ -852,6 +860,7 @@ static DBusHandlerResult message_handler(DBusConnection *connection, DBusMessage
                                  : !strcmp(property_iface, AX_PREFIX "Hyperlink") ? linking
                                  : !strcmp(property_iface, AX_PREFIX "Table") ? tables
                                  : !strcmp(property_iface, AX_PREFIX "TableCell") ? cells
+                                 : !strcmp(property_iface, AX_PREFIX "Collection") ? component
                                                                                   : accessible;
             if (cache && !strcmp(property_iface, AX_PREFIX "Cache")) {
                 DBusMessageIter array, entry, value;
@@ -956,6 +965,8 @@ static DBusHandlerResult message_handler(DBusConnection *connection, DBusMessage
             close_container(&r, &r.root, &array);
         } else
             failure = DBUS_ERROR_UNKNOWN_METHOD;
+    } else if(!cache && w && node.role==AX_DOCUMENT_ROLE && !strcmp(iface,AX_PREFIX "Collection")) {
+        failure=ax_collection_method(w,&node,message,method,&r);
     } else if(!cache && w && (node.role==AX_DOCUMENT_ROLE || node.role==PS_A11Y_EDIT) && !strcmp(iface,AX_PREFIX "Text")) {
         failure=native_text_method(w,&node,message,method,&r);
     } else if(!cache && w && node.role==PS_A11Y_EDIT && !strcmp(iface,AX_PREFIX "EditableText")) {

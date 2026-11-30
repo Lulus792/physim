@@ -80,7 +80,23 @@ int main(void) {
  CHECK(ps_a11y_document_focus(m,10));CHECK(!ps_a11y_document_focused(m));
  ps_a11y_begin(m);CHECK(ps_a11y_document_begin(m,10,"Focus",text,view));
  CHECK(ps_a11y_document_focus_update(m,10,false));CHECK(!ps_a11y_document_focused(m));
+ /* The native waiter must still see an in-flight request until this draft is
+  * published, rather than rejecting the consume-to-publication gap. */
+ CHECK(m->pending_document_focus==10 && !m->document->focused);
+ CHECK(!ps_a11y_document_focus_update(m,10,true));
+ CHECK(m->pending_document_focus==10 && m->document_focus_consumed);
  CHECK(ps_a11y_publish(m));CHECK(m->document->focused && !ps_a11y_document_focused(m));
+ CHECK(!m->document_focus_consumed);
+ /* An incomplete draft cannot acknowledge delivery. A later complete frame
+  * retains the same request without asking the host to raise twice. */
+ CHECK(ps_a11y_document_focus(m,10));ps_a11y_begin(m);
+ CHECK(ps_a11y_document_begin(m,10,"Focus",text,view));
+ CHECK(ps_a11y_document_focus_update(m,10,false));ps_a11y_document_abort(m);
+ CHECK(!ps_a11y_publish(m) && m->building && m->pending_document_focus==10 && m->document_focus_consumed);
+ ps_a11y_begin(m);CHECK(ps_a11y_document_begin(m,10,"Focus",text,view));
+ CHECK(!ps_a11y_document_focus_update(m,10,false));(void)ps_a11y_publish(m);
+ CHECK(!m->building && m->document->focused);
+ CHECK(!m->pending_document_focus && !m->document_focus_consumed);
  /* The consumed target survives a frame before SDL grants host focus. It must
   * not advertise actual focus during that gap, and must become effective when
   * the host later grants focus without a second native request. */

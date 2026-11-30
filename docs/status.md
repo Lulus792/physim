@@ -1,5 +1,13 @@
 # Umsetzungsstand
 
+**Speicherpflege 22.10.2026:** Auf ausdrücklichen Nutzerauftrag wurden 30.650
+alte, Git-ignorierte Compiler-/Linker-Zwischendateien und Python-Caches entfernt
+(3.766.101.500 logische Bytes). 4.614 erfasste eigene Dateien und der Git-Index
+sind hashgleich, keine Quelle fehlt. Programme/Debug-Symbole, Nutzdaten,
+Abhängigkeiten und sämtliche Test-/Referenzbilder bleiben erhalten;
+`build/native` wurde nicht bereinigt. Keine neue Produkt-/Plattformabnahme und
+kein Commit/Push. [Umfang, Prüfung und Grenzen](storage-cleanup-2026-10-22.md).
+
 Stand: erster Entwicklungsdurchstich, ergänzt am 2026-10-12. Der Projektplan ist die Roadmap;
 dieses Dokument unterscheidet implementierten Code von noch offenen Produktzielen.
 

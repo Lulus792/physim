@@ -31,6 +31,8 @@ on:
       - tests/test_accessibility*
       - tests/accessibility_macos_probe.c
       - tests/test_native_test_runner.py
+      - tests/orca_reading_proof.py
+      - tests/test_orca_reading_proof.py
       - tests/check_display_workflow.py
       - tests/native_integration_cases.json
       - tools/native_tests.py
@@ -57,6 +59,8 @@ jobs:
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     steps:
       - uses: actions/checkout@v4
+      - name: Orca completion proof counterchecks
+        run: python3 tests/test_orca_reading_proof.py
       - name: LLVM sanitizer linker
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
@@ -73,7 +77,7 @@ jobs:
       - name: Platform catalog and failure reporting
         run: python3 tests/test_native_test_runner.py --work build/native
       - name: Portable UTF-16 and document contracts
-        run: python3 tools/build.py --compiler clang --sanitizers --test --test-filter accessibility_utf16 --test-filter accessibility_document --test-filter accessibility_tables --test-filter accessibility_suspend --test-filter accessibility_edit --test-filter font_atlas_limits --test-filter font_faces --test-filter font_sources --test-filter font_density --test-filter documentation --test-filter documentation_anchors --test-filter documentation_array_example --test-filter documentation_string_view_example --test-filter documentation_hashmap_example --test-filter documentation_memory_example --test-filter documentation_logging_example --test-filter documentation_run_identity_example --test-filter documentation_run_events_example --test-filter documentation_report_example
+        run: python3 tools/build.py --compiler clang --sanitizers --test --test-filter accessibility_text_index --test-filter accessibility_utf16 --test-filter accessibility_document --test-filter accessibility_tables --test-filter accessibility_suspend --test-filter accessibility_edit --test-filter font_atlas_limits --test-filter font_faces --test-filter font_sources --test-filter font_density --test-filter documentation --test-filter documentation_anchors --test-filter documentation_array_example --test-filter documentation_string_view_example --test-filter documentation_hashmap_example --test-filter documentation_memory_example --test-filter documentation_logging_example --test-filter documentation_run_identity_example --test-filter documentation_run_events_example --test-filter documentation_report_example
       - name: Actual AppKit and rendered F1
         run: python3 tools/build.py --compiler clang --sanitizers --test-display --test-filter accessibility_native --test-filter accessibility_ui --test-filter font_bank_ui --test-filter accessibility_document_macos --test-filter accessibility_edit_macos --test-filter accessibility_links_macos --test-filter documentation_detail --test-filter documentation_h --test-filter documentation_panes --test-filter documentation_navigation --test-filter documentation_sidebar --test-filter graphics --test-filter documentation_font_demand --test-filter documentation_density --test-filter documentation_formula_narrow --test-filter documentation_formula_physics --test-filter documentation_formula_models --test-filter documentation_formula_models_narrow --test-filter documentation_formula_mechanics --test-filter documentation_formula_mechanics_narrow --test-filter documentation_formula_basics --test-filter documentation_formula_basics_narrow --test-filter documentation_inline_math --test-filter documentation_formula_catalog --test-filter documentation_typeset --test-filter documentation_math --test-filter documentation_inline
       - name: Actual previous detail wrapping is rejected

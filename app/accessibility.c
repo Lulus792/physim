@@ -44,7 +44,7 @@ void ps_a11y_suspend(ps_a11y_model *m) {
  m->pending_press=m->pending_focus=m->pending_value_id=m->pending_text_id=0;
  m->pending_text_has_caret=false;
  m->pending_selection_id=m->pending_edit_scroll_id=m->document_scroll_version=0;
- m->pending_document_focus=0;
+ m->pending_document_focus=0;m->document_focus_consumed=false;
 }
 static bool text_boundary(const char *text,size_t length,size_t at) {
  return at<=length && (at==length || ((unsigned char)text[at]&0xc0)!=0x80);
@@ -77,16 +77,17 @@ bool ps_a11y_document_focus(ps_a11y_model *m,uint64_t version) {
  if(!d || !d->active || !version || d->version!=version || m->suspended ||
     m->pending_focus || m->pending_press || m->pending_value_id || m->pending_text_id ||
     m->pending_selection_id || m->pending_edit_scroll_id)return false;
- m->pending_document_focus=version;return true;
+ m->pending_document_focus=version;m->document_focus_consumed=false;return true;
 }
 bool ps_a11y_document_focus_update(ps_a11y_model *m,uint64_t version,bool focused) {
  ps_a11y_document *d=m && m->building?m->document_draft:NULL;
  if(!d || !d->active || !d->complete || d->version!=version)return false;
  bool requested=m->pending_document_focus==version;
- if(requested)m->pending_document_focus=0;
+ bool delivered=requested && !m->document_focus_consumed;
+ if(delivered)m->document_focus_consumed=true;
  d->focused=(focused && !m->pending_focus) || requested;
  if(d->focused)m->focused_id=0;
- return requested;
+ return delivered;
 }
 bool ps_a11y_document_focused(const ps_a11y_model *m) {
  return m && !m->suspended && m->keyboard_focus && !m->focused_id &&
@@ -475,7 +476,9 @@ bool ps_a11y_publish(ps_a11y_model *m) {
  if(next_active && !table_inventories_equal(old_active?old:NULL,next,true))changed=true;
  m->document=next;m->document_draft=old;
  if(!next_active || next->version!=m->document_scroll_version)m->document_scroll_version=0;
- if(!next_active || next->version!=m->pending_document_focus)m->pending_document_focus=0;
+ if(!next_active || next->version!=m->pending_document_focus ||
+    (m->document_focus_consumed && next->focused))m->pending_document_focus=0;
+ if(!m->pending_document_focus)m->document_focus_consumed=false;
  bool found=false;
  for(size_t i=0;i<m->draft_count;i++)if(m->draft[i].id==m->focused_id && m->draft[i].focusable)found=true;
  if(!found)m->focused_id=0;

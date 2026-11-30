@@ -16,6 +16,7 @@ typedef struct {
     bool edit_visible,edit_disabled;char edit_value[128];
 } fixture_window;
 static bool fallback;
+static bool late_document_blur,late_document_blur_delivered;
 static const char *table_source(void) {
     static char value[1800];
     if(!value[0]) {
@@ -125,7 +126,25 @@ static bool draw(fixture_window *f, char name) {
                     if(f->document_state==3 && byte>1536)f->table_scroll=72;
                 }
                 if(!nk_sdl_accessibility_document(f->ui,f->document_version,title,source,view))return false;
-                if(nk_sdl_accessibility_document_focus(f->ui,f->document_version,f->document_focused))f->document_focused=true;
+                if(nk_sdl_accessibility_document_focus(f->ui,f->document_version,f->document_focused)){
+                    f->document_focused=true;
+                    if(late_document_blur && !late_document_blur_delivered){
+                        /* Deterministic adapter replay of the captured CI order:
+                         * consume reading focus, receive a late host-loss event,
+                         * then update the reading target before publication.
+                         * Never synthesize host gain or replace the SDL getter. */
+                        late_document_blur_delivered=true;SDL_Event lost={0};
+                        lost.type=SDL_EVENT_WINDOW_FOCUS_LOST;lost.window.windowID=SDL_GetWindowID(f->window);
+                        nk_sdl_accessibility_event(f->ui,&lost);
+                        if(nk_sdl_accessibility_document_focus(f->ui,f->document_version,f->document_focused))return false;
+                        fprintf(stderr,"TEST LATE HOST BLUR: replayed=1 reading-update=1 publication-gap=30ms actual-keyboard=%u\n",
+                            SDL_GetKeyboardFocus()?SDL_GetWindowID(SDL_GetKeyboardFocus()):0);
+                        /* Keep the consumed-but-unpublished interval observable
+                         * to the independent native waiter. Its existing1s
+                         * deadline and real keyboard-focus getter stay intact. */
+                        SDL_Delay(30);
+                    }
+                }
                 if(f->document_state==3) {
                     if(!table_draw(f,source,view))return false;
                     goto document_drawn;
@@ -161,6 +180,7 @@ static void close_window(fixture_window *f) {
 }
 int main(int argc, char **argv) {
     fallback = argc == 2 && !strcmp(argv[1], "--fallback");
+    late_document_blur = argc == 2 && !strcmp(argv[1], "--late-document-blur");
     SDL_SetMainReady();
     if (!SDL_Init(SDL_INIT_VIDEO))
         return 1;
@@ -200,6 +220,8 @@ int main(int argc, char **argv) {
                 SDL_HideWindow(a.window);
             if (command == 's')
                 SDL_ShowWindow(a.window);
+            if(command=='A')SDL_RaiseWindow(a.window);
+            if(command=='B')SDL_RaiseWindow(b.window);
             if(command=='k') {
                 SDL_Window *focused=SDL_GetKeyboardFocus();SDL_Event key;SDL_zero(key);key.type=SDL_EVENT_KEY_DOWN;
                 key.key.windowID=focused?SDL_GetWindowID(focused):0;key.key.key=SDLK_SPACE;SDL_PushEvent(&key);
